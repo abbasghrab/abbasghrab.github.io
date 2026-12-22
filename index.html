@@ -912,7 +912,7 @@ const BG = a => `rgba(26,8,12,${(.985 * a).toFixed(3)})`;
 let srcEl = null, openIdx = -1, busy = false, closing = false, ldT = 0;
 
 // Streaming: long videos play from small chunks at full quality, dropping to a lighter level only if the connection is slow.
-let hls = null, hlsP = null, bwEst = 5e6;
+let hls = null, hlsP = null, bwEst = 1.8e6;
 function loadHls() {
   if (!hlsP) hlsP = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = HLS_LIB; sc.onload = () => ok(window.Hls); sc.onerror = no; document.head.append(sc); });
   return hlsP;
