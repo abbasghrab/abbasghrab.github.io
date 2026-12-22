@@ -909,7 +909,7 @@ function renderPhones() {
 const lb = $('lb'), st = $('stage'), lbv = $('lbv'), cap = $('cap');
 const ui = [...lb.querySelectorAll('.x,.nav,.cap,.count')];
 const BG = a => `rgba(26,8,12,${(.985 * a).toFixed(3)})`;
-let srcEl = null, openIdx = -1, busy = false, closing = false, ldT = 0;
+let behind = [], srcEl = null, openIdx = -1, busy = false, closing = false, ldT = 0;
 
 // Streaming: long videos play from small chunks at full quality, dropping to a lighter level only if the connection is slow.
 let hls = null, hlsP = null, bwEst = 1.8e6;
@@ -982,6 +982,8 @@ function open(i, el) {
   fill(i); openIdx = cur; srcEl = el || null;
   opener = document.activeElement;
   lb.classList.add('open'); document.body.style.overflow = 'hidden';
+  // Background loops stop while a video is open, so it gets the whole connection.
+  behind = [...document.querySelectorAll('video')].filter(v => v !== lbv && !v.paused); behind.forEach(v => v.pause());
   if (!calm) {
     const r = visRect(srcEl);
     lb.animate([{backgroundColor: BG(0)}, {backgroundColor: BG(1)}], {duration: 380, easing: 'ease'});
@@ -1000,6 +1002,7 @@ function close(fromT, fromBg) {
     lb.classList.remove('open', 'loading'); clearTimeout(ldT);
     st.style.transform = st.style.opacity = lb.style.backgroundColor = '';
     document.body.style.overflow = ''; closing = false;
+    behind.forEach(v => v.play().catch(() => {})); behind = [];
     opener && opener.focus && opener.focus({preventScroll: true});
   };
   if (calm) { done(); return; }
