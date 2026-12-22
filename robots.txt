@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://abbasghrab109-cell.github.io/Abbas_Editor/sitemap.xml
+Sitemap: https://abbasghrab.github.io/sitemap.xml
