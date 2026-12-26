@@ -918,6 +918,11 @@ function loadHls() {
   return hlsP;
 }
 if (USE_HLS && WORKS.some(w => w.hls)) addEventListener('load', () => setTimeout(() => loadHls().catch(() => {}), 1000));
+// Fetch the opening seconds of each streaming video ahead of the tap, so it can start at once.
+if (USE_HLS && !navigator.connection?.saveData) addEventListener('load', () => setTimeout(() => WORKS.filter(w => w.hls).forEach(w => {
+  const dir = w.hls.replace('master.m3u8', 'start/');
+  [w.hls, dir + 'index.m3u8', dir + 'init.mp4', dir + 's000.m4s'].forEach(u => fetch(u).then(r => r.arrayBuffer()).catch(() => {}));
+}), 1500));
 function dropHls() { if (hls) { bwEst = hls.bandwidthEstimate || bwEst; hls.destroy(); hls = null; } }
 let liteT = 0, waitAt = 0, stallMs = 0;
 // If the full file keeps pausing to load (about 2 seconds of stalls), carry on from the same moment in the light version.
