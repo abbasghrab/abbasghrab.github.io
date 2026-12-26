@@ -22,9 +22,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#ffffff">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Inter:wght@400;500;600&family=Cairo:wght@500;600;700;900&display=swap" rel="stylesheet">
+<link rel="preload" href="f/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <style>
+@font-face{font-family:Archivo;src:url(f/archivo.woff2) format('woff2');font-weight:500 900;font-stretch:62% 100%;font-display:swap}
+@font-face{font-family:Inter;src:url(f/inter.woff2) format('woff2');font-weight:400 600;font-display:swap}
+@font-face{font-family:Cairo;src:url(f/cairo.woff2) format('woff2');font-weight:200 1000;font-display:swap;unicode-range:U+600-6FF,U+FB50-FDFF,U+FE70-FEFC}
+.rest,.rest *,.rest::before,.rest::after,.rest *::before,.rest *::after{animation-play-state:paused!important}
 /* Identity from the logo: white page with a faint grid, maroon fields, deep-wine ink, cream on dark. Same palette in both themes (it is the brand). */
 :root{color-scheme:light;--bg:#ffffff;--cream:#f2eadf;--ink:#2a0d13;--mute:#6e5c58;--red:#471822;--deep:#2a0d13;--rose:#e2a9ad;--line:rgba(71,24,34,.08);--disp:'Archivo','Cairo',system-ui,sans-serif;--body:'Inter','Cairo',system-ui,sans-serif;--ease:cubic-bezier(.2,.8,.2,1)}
 :root[data-theme=dark],:root[data-theme=light]{color-scheme:light}
@@ -705,14 +708,14 @@ footer .mark{color:var(--cream)}footer .mark img{filter:brightness(0) invert(.93
 // hls: optional streaming version (original quality in chunks, with lighter levels for slow connections)
 // lite: optional lighter 720p file, swapped in automatically when the connection is too slow for the full one
 const WORKS = [
-  {id:'clock', en:'Your clock, two speeds', ar:'ساعتك بسرعتين', cat:'motion', client:'', dur:'0:10', full:'v/clock.mp4', lite:'v/clock-lite.mp4', prev:'v/clock-prev.mp4', poster:'v/clock.jpg', hero:1},
-  {id:'r1215', en:'Milk & bacteria, talking head', ar:'الحليب والبكتيريا', cat:'reels', client:'', dur:'0:45', full:'v/r1215.mp4', lite:'v/r1215-lite.mp4', hls:'v/r1215/master.m3u8', prev:'v/r1215-prev.mp4', poster:'v/r1215.jpg', hero:1},
-  {id:'short1', en:'Editing secrets, animated short', ar:'أسرار المونتاج، فيديو قصير متحرك', cat:'reels', client:'', dur:'0:34', full:'v/short1.mp4', lite:'v/short1-lite.mp4', hls:'v/short1/master.m3u8', prev:'v/short1-prev.mp4', poster:'v/short1.jpg', hero:1},
-  {id:'client1', en:'Dental clinic promo', ar:'إعلان عيادة أسنان', cat:'reels', client:'', dur:'0:41', full:'v/client1.mp4', prev:'v/client1-prev.mp4', poster:'v/client1.jpg'}
+  {id:'clock', en:'Your clock, two speeds', ar:'ساعتك بسرعتين', cat:'motion', client:'', dur:'0:10', full:'v/clock.mp4', lite:'v/clock-lite.mp4', prev:'v/clock-mini.mp4', poster:'v/clock.webp', hero:1},
+  {id:'r1215', en:'Milk & bacteria, talking head', ar:'الحليب والبكتيريا', cat:'reels', client:'', dur:'0:45', full:'v/r1215.mp4', lite:'v/r1215-lite.mp4', hls:'v/r1215/master.m3u8', prev:'v/r1215-mini.mp4', poster:'v/r1215.webp', hero:1},
+  {id:'short1', en:'Editing secrets, animated short', ar:'أسرار المونتاج، فيديو قصير متحرك', cat:'reels', client:'', dur:'0:34', full:'v/short1.mp4', lite:'v/short1-lite.mp4', hls:'v/short1/master.m3u8', prev:'v/short1-mini.mp4', poster:'v/short1.webp', hero:1},
+  {id:'client1', en:'Dental clinic promo', ar:'إعلان عيادة أسنان', cat:'reels', client:'', dur:'0:41', full:'v/client1.mp4', prev:'v/client1-mini.mp4', poster:'v/client1.webp'}
 ];
 const SAMPLE = false;
 const PHONE = '96181260752', EMAIL = 'abbasghrab698@gmail.com';
-const USE_HLS = true, HLS_LIB = 'https://cdn.jsdelivr.net/npm/hls.js@1.7.4/dist/hls.min.js';
+const USE_HLS = true, HLS_LIB = 'f/hls.light.min.js';
 
 const T = {
   en:{nTry:'Try it',bTry:'Try it with your clip',
@@ -890,19 +893,55 @@ function renderGrid(instant) {
   pio && cards.forEach(c => pio.observe(c));
 }
 
+// ---- Background loading: one small file at a time, and everything stops the moment a visitor opens a video.
+const saver = !!(navigator.connection && (navigator.connection.saveData || /2g/.test(navigator.connection.effectiveType || '')));
+const nativeHls = !window.MediaSource && !!document.createElement('video').canPlayType('application/vnd.apple.mpegurl');
+const clips = {}, jobs = []; let job = null, held = document.readyState !== 'complete', netBps = 0;
+function pump() {
+  if (held || job || !jobs.length) return;
+  const j = job = jobs.shift(), ac = j.ac = new AbortController(), t = performance.now();
+  fetch(j.u, {signal: ac.signal}).then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => {
+    const ms = performance.now() - t; if (b.size > 6e4 && ms > 60) netBps = b.size * 8000 / ms;
+    j.ok(b);
+  }).catch(() => { if (ac.signal.aborted) jobs.unshift(j); else j.no(); }).finally(() => { job = null; pump(); });
+}
+const load = (u, first) => new Promise((ok, no) => { jobs[first ? 'unshift' : 'push']({u, ok, no}); pump(); });
+const clip = (u, first) => clips[u] || (clips[u] = load(u, first).then(b => URL.createObjectURL(new Blob([b], {type: 'video/mp4'}))));
+function hold(on) { held = on; if (on) job && job.ac.abort(); else pump(); }
+addEventListener('load', () => setTimeout(() => hold(lb.classList.contains('open')), 200));
+// Play a silent preview once its file is here; the still image shows until then.
+function playClip(v, first) {
+  v.dataset.on = 1; if (saver) return Promise.reject();
+  return clip(v.dataset.src, first).then(u => { if (!v.src) v.src = u; if (!v.dataset.on || held) return Promise.reject(); return v.play(); });
+}
+function stopClip(v) { delete v.dataset.on; v.pause(); }
+// The first 2.5 seconds of a streaming video, fetched when its card is on screen (iPhone's own player keeps a separate cache, so not there).
+const warmed = {};
+function warm(w) {
+  if (!w || !w.hls || !USE_HLS || nativeHls || saver || warmed[w.id]) return; warmed[w.id] = 1;
+  const d = w.hls.replace('master.m3u8', 'start/');
+  [d + 's000.m4s', d + 'init.mp4', d + 'index.m3u8', w.hls].forEach(u => load(u, true).catch(() => {}));
+}
+
 function preview(c, on) {
   const v = c.querySelector('video'); if (!v) return;
   if (on) {
-    if (!v.src) v.src = v.dataset.src;
-    const p = v.play(); p && p.then(() => c.classList.add('playing')).catch(() => {});
-  } else { v.pause(); c.classList.remove('playing'); }
+    playClip(v, true).then(() => c.classList.add('playing')).catch(() => {}); warm(list[+c.dataset.i]);
+  } else { stopClip(v); c.classList.remove('playing'); }
 }
+
+if (hasIO) { const ro2 = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('rest', !e.isIntersecting)), {rootMargin: '100px'}); document.querySelectorAll('section').forEach(x => ro2.observe(x)); }
 
 function renderPhones() {
   let hs = WORKS.filter(w => w.hero && !w.wide).slice(0, 3);
   if (hs.length === 3) hs = [hs[1], hs[0], hs[2]]; // first featured video sits in the big middle phone
   $('phones').innerHTML = hs.map(w => `<div class="phone" data-id="${esc(w.id)}" role="button" tabindex="0" aria-label="${esc(title(w))}">
-    <video src="${esc(w.prev)}" poster="${esc(w.poster)}" muted loop playsinline ${calm ? '' : 'autoplay'} preload="auto"></video></div>`).join('');
+    <video data-src="${esc(w.prev)}" poster="${esc(w.poster)}" muted loop playsinline preload="none"></video></div>`).join('');
+  if (calm) return;
+  const vs = [...$('phones').querySelectorAll('video')], go = v => playClip(v).catch(() => {});
+  [vs[1], vs[0], vs[2]].filter(Boolean).forEach(go);
+  // Off-screen phones rest, so scrolling stays light.
+  if (hasIO) { const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? go(e.target) : stopClip(e.target))); vs.forEach(v => io.observe(v)); }
 }
 
 // ---- Lightbox: zooms out of the card you tap, slides between videos, follows your finger.
@@ -917,12 +956,7 @@ function loadHls() {
   if (!hlsP) hlsP = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = HLS_LIB; sc.onload = () => ok(window.Hls); sc.onerror = no; document.head.append(sc); });
   return hlsP;
 }
-if (USE_HLS && WORKS.some(w => w.hls)) addEventListener('load', () => setTimeout(() => loadHls().catch(() => {}), 1000));
-// Fetch the opening seconds of each streaming video ahead of the tap, so it can start at once.
-if (USE_HLS && !navigator.connection?.saveData) addEventListener('load', () => setTimeout(() => WORKS.filter(w => w.hls).forEach(w => {
-  const dir = w.hls.replace('master.m3u8', 'start/');
-  [w.hls, dir + 'index.m3u8', dir + 'init.mp4', dir + 's000.m4s'].forEach(u => fetch(u).then(r => r.arrayBuffer()).catch(() => {}));
-}), 1500));
+if (USE_HLS && !nativeHls && WORKS.some(w => w.hls)) addEventListener('load', () => loadHls().catch(() => {}));
 function dropHls() { if (hls) { bwEst = hls.bandwidthEstimate || bwEst; hls.destroy(); hls = null; } }
 let liteT = 0, waitAt = 0, stallMs = 0;
 // If the full file keeps pausing to load (about 2 seconds of stalls), carry on from the same moment in the light version.
@@ -947,12 +981,14 @@ function setSrc(w) {
   dropHls(); clearTimeout(liteT); stallMs = waitAt = 0;
   const H = window.Hls;
   // iPhone: Apple's own streaming player is the smoothest there.
-  if (USE_HLS && w.hls && !window.MediaSource && lbv.canPlayType('application/vnd.apple.mpegurl')) { lbv.src = w.hls; return; }
+  if (USE_HLS && w.hls && nativeHls) { lbv.src = w.hls; return; }
   if (USE_HLS && w.hls && H && H.isSupported()) {
-    hls = new H({maxBufferLength: 20, abrEwmaDefaultEstimate: bwEst});
+    hls = new H({maxBufferLength: 20, startLevel: 0, abrEwmaDefaultEstimate: netBps || bwEst});
+    // The opening piece usually comes from the cache, which would make the connection look faster than it is.
+    const h0 = hls; h0.once(H.Events.FRAG_BUFFERED, () => { if (warmed[w.id]) try { h0.bandwidthEstimate = netBps || bwEst; } catch (e) {} });
     hls.on(H.Events.ERROR, (e, d) => { if (d.fatal) { dropHls(); lbv.src = w.full; lbv.play().catch(() => {}); } });
     hls.loadSource(w.hls); hls.attachMedia(lbv);
-  } else { lbv.src = w.full; if (w.lite) liteT = setTimeout(() => list[cur] === w && lbv.readyState < 3 && toLite(w), 3500); }
+  } else { lbv.src = w.lite && netBps && netBps < 2.3e6 ? w.lite : w.full; if (w.lite) liteT = setTimeout(() => list[cur] === w && lbv.readyState < 3 && toLite(w), 3500); }
 }
 
 function fill(i) {
@@ -984,11 +1020,11 @@ function flipTo(r) {
 
 function open(i, el) {
   if (!list.length || closing) return;
-  fill(i); openIdx = cur; srcEl = el || null;
+  hold(true); fill(i); openIdx = cur; srcEl = el || null;
   opener = document.activeElement;
   lb.classList.add('open'); document.body.style.overflow = 'hidden';
   // Background loops stop while a video is open, so it gets the whole connection.
-  behind = [...document.querySelectorAll('video')].filter(v => v !== lbv && !v.paused); behind.forEach(v => v.pause());
+  behind = [...document.querySelectorAll('video')].filter(v => v !== lbv && v.dataset.on); behind.forEach(v => v.pause());
   if (!calm) {
     const r = visRect(srcEl);
     lb.animate([{backgroundColor: BG(0)}, {backgroundColor: BG(1)}], {duration: 380, easing: 'ease'});
@@ -1007,7 +1043,7 @@ function close(fromT, fromBg) {
     lb.classList.remove('open', 'loading'); clearTimeout(ldT);
     st.style.transform = st.style.opacity = lb.style.backgroundColor = '';
     document.body.style.overflow = ''; closing = false;
-    behind.forEach(v => v.play().catch(() => {})); behind = [];
+    hold(false); behind.forEach(v => v.src && v.dataset.on && v.play().catch(() => {})); behind = [];
     opener && opener.focus && opener.focus({preventScroll: true});
   };
   if (calm) { done(); return; }
@@ -1218,9 +1254,8 @@ const mobile = matchMedia('(max-width:960px)');
 const tio = hasIO && !calm ? new IntersectionObserver(es => es.forEach(e => {
   const v = e.target;
   if (e.isIntersecting) {
-    if (!v.src) { v.src = v.dataset.src; v.addEventListener('playing', () => v.classList.add('ok'), {once: true}); }
-    v.play().catch(() => {});
-  } else v.pause();
+    playClip(v).then(() => v.classList.add('ok')).catch(() => {});
+  } else stopClip(v);
 }), {threshold: .35}) : null;
 
 function renderTpl() {
